@@ -10,6 +10,7 @@
   var QUOTE_PAIRS = { '"': '"', "'": "'", '`': '`' };
 
   var _blocked = false;
+  var _imeEscape = false;
   var _engine = null;
   var _overlay = null;
   var _getActiveElement = null;
@@ -37,6 +38,8 @@
     window.addEventListener('keyup', function (e) {
       if (eventIsIgnored(e)) return;
       if (_blocked) { killEvent(e); _blocked = false; return; }
+      // Escape that cancelled an IME conversion must not also leave Insert mode.
+      if (e.key === 'Escape' && _imeEscape) { _imeEscape = false; return; }
       // Escape fallback: if keydown was swallowed by the page, handle Escape on keyup
       if (e.key === 'Escape') {
         if (document.documentElement.hasAttribute('data-bb-vim-consumed-escape')) {
@@ -72,6 +75,12 @@
   function eventIsIgnored(e) {
     var target = e.composedPath ? e.composedPath()[0] : e.target;
     return !!(target && target.closest && target.closest('[data-bb-vim-ignore]'));
+  }
+
+  // Safari can dispatch the committing keydown after compositionend;
+  // check keyCode 229 as well because isComposing may already be false.
+  function isImeKeydown(e) {
+    return e.isComposing || e.keyCode === 229;
   }
 
   // ── Tab helper ─────────────────────────────────────
@@ -529,6 +538,7 @@
 
   function handleKeydown(e) {
     _blocked = false;
+    _imeEscape = false;
     if (eventIsIgnored(e)) return;
 
     var el = _getActiveElement();
@@ -538,6 +548,13 @@
 
     var handler = _getHandler(el);
     if (!handler) return;
+
+    // The IME owns these keys while converting. Other keys stay handled outside Insert mode.
+    if (isImeKeydown(e) &&
+        (_engine.mode === Mode.INSERT || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape')) {
+      _imeEscape = e.key === 'Escape';
+      return;
+    }
 
     // Command-line mode key handling
     if (_cmdLineActive) {

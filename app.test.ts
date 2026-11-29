@@ -144,6 +144,24 @@ test("enables Vim for text editors but leaves terminals alone", async () => {
   expect(newline.defaultPrevented).toBe(false);
   expect(composer.getAttribute("data-input-vim")).toBe("INSERT");
 
+  // Safari reports the committing Enter with isComposing=false and keyCode=229.
+  for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+    for (const key of ["Enter", "Tab", "Escape"]) {
+      const imeKey = new KeyboardEvent("keydown", {
+        key,
+        ...ime,
+        bubbles: true,
+        cancelable: true,
+      });
+      composer.dispatchEvent(imeKey);
+      expect(imeKey.defaultPrevented).toBe(false);
+      composer.dispatchEvent(
+        new KeyboardEvent("keyup", { key, bubbles: true }),
+      );
+      expect(composer.getAttribute("data-input-vim")).toBe("INSERT");
+    }
+  }
+
   composer.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
